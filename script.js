@@ -10,8 +10,9 @@ const translations = {
         btnSaveAdd: "Save Entry",
         btnSaveEdit: "Update Entry",
         calendarTitle: "Calendar",
-        developer: "Developer: Vladyslav Vasylenko",
-        weekdays: ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"],
+        developer: "Developer: Vladyslav",
+        // Monday first
+        weekdays: ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"],
         months: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
         noRecords: "No medications recorded for this day.",
         dayStatus: "Quick Status for the whole day:",
@@ -19,8 +20,9 @@ const translations = {
         btnMissed: "Missed",
         btnActionEdit: "Edit",
         btnActionDelete: "Delete",
-        alertSaved: "Entry saved!",
-        alertUpdated: "Entry updated!",
+        msgSaved: "Entry saved successfully!",
+        msgUpdated: "Entry updated successfully!",
+        msgDeleted: "Entry deleted!",
         confirmDelete: "Are you sure you want to delete this log?"
     },
     uk: {
@@ -33,17 +35,19 @@ const translations = {
         btnSaveAdd: "Зберегти запис",
         btnSaveEdit: "Оновити запис",
         calendarTitle: "Календар",
-        developer: "Розробник: Владислав Василенко",
-        weekdays: ["Нд", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"],
-        months: ["Січень", "Лютий", "Березень", "Квітень", "Травень", "Червень", "Липень", "Серпень", "Вересень", "Жовтень", "Листопад", "Грудень"],
+        developer: "Розробник: Владислав",
+        // Понеділок перший
+        weekdays: ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"],
+        months: ["Січень", "Лютий", "Березень", "Квітень", "Травень", "Червень", "Липень", "Серпень", "Вересень", "Жовтень", "Листопад", "Красавік"],
         noRecords: "Немає записів про прийом ліків на цей день.",
         dayStatus: "Швидкий статус для всього дня:",
         btnTaken: "Прийнято",
         btnMissed: "Пропущено",
         btnActionEdit: "Редагувати",
         btnActionDelete: "Видалити",
-        alertSaved: "Запис збережено!",
-        alertUpdated: "Запис оновлено!",
+        msgSaved: "Запис успішно збережено!",
+        msgUpdated: "Запис успішно оновлено!",
+        msgDeleted: "Запис видалено!",
         confirmDelete: "Ви впевнені, що хочете видалити цей запис?"
     },
     cs: {
@@ -56,8 +60,9 @@ const translations = {
         btnSaveAdd: "Uložit záznam",
         btnSaveEdit: "Aktualizovat",
         calendarTitle: "Kalendář",
-        developer: "Vývojář: Vladyslav Vasylenko",
-        weekdays: ["Ne", "Po", "Út", "St", "Čt", "Pá", "So"],
+        developer: "Vývojář: Vladyslav",
+        // Pondělí první
+        weekdays: ["Po", "Út", "St", "Čt", "Pá", "So", "Ne"],
         months: ["Leden", "Únor", "Březen", "Duben", "Květen", "Červen", "Červenec", "Srpen", "Září", "Říjen", "Listopad", "Prosinec"],
         noRecords: "Pro tento den nejsou zaznamenány žádné léky.",
         dayStatus: "Rychlý status pro celý den:",
@@ -65,14 +70,16 @@ const translations = {
         btnMissed: "Vynecháno",
         btnActionEdit: "Upravit",
         btnActionDelete: "Smazat",
-        alertSaved: "Záznam uložen!",
-        alertUpdated: "Záznam aktualizován!",
+        msgSaved: "Záznam úspěšně uložen!",
+        msgUpdated: "Záznam úspěšně aktualizován!",
+        msgDeleted: "Záznam smazán!",
         confirmDelete: "Opravdu chcete tento záznam smazat?"
     }
 };
 
 // --- STATE MANAGEMENT ---
-let currentLang = 'en';
+// Load saved language or default to English
+let currentLang = localStorage.getItem('app_lang') || 'en';
 let currentDate = new Date();
 let selectedDateStr = '';
 
@@ -82,7 +89,7 @@ let dayStatuses = JSON.parse(localStorage.getItem('day_statuses')) || {};
 // --- INITIALIZATION ---
 window.addEventListener('DOMContentLoaded', () => {
     setDefaultDateTime();
-    changeLanguage('en'); // English defaults on startup
+    changeLanguage(currentLang); // Restores language from localStorage
 });
 
 function setDefaultDateTime() {
@@ -94,15 +101,16 @@ function setDefaultDateTime() {
     document.getElementById('pillTime').value = timeStr;
 }
 
-// --- TRANSLATION ENGINE ---
+// --- TRANSLATION ENGINE & LANGUAGE SAVING ---
 function changeLanguage(lang) {
     currentLang = lang;
+    localStorage.setItem('app_lang', lang); // Save selected language permanently
+    
     document.getElementById('langSelect').value = lang;
     
     const t = translations[lang];
     const isEditing = document.getElementById('editIndex').value !== "-1";
     
-    // Update Form Title and Button state depending on active mode (Add vs Edit)
     document.getElementById('txtFormTitle').innerText = isEditing ? t.formTitleEdit : t.formTitleAdd;
     document.getElementById('btnSave').innerText = isEditing ? t.btnSaveEdit : t.btnSaveAdd;
 
@@ -119,7 +127,7 @@ function changeLanguage(lang) {
     renderCalendar();
 }
 
-// --- CALENDAR LOGIC ---
+// --- CALENDAR LOGIC (Monday First) ---
 function renderCalendar() {
     const grid = document.getElementById('calendarGrid');
     grid.innerHTML = '';
@@ -130,6 +138,7 @@ function renderCalendar() {
 
     document.getElementById('currentMonthYear').innerText = `${t.months[month]} ${year}`;
 
+    // Render weekdays header
     t.weekdays.forEach(day => {
         const dayElem = document.createElement('div');
         dayElem.className = 'weekday';
@@ -137,15 +146,20 @@ function renderCalendar() {
         grid.appendChild(dayElem);
     });
 
-    const firstDayIndex = new Date(year, month, 1).getDay();
+    // Calculate first day shift for Monday-start (JS getDay(): 0=Sun, 1=Mon...6=Sat)
+    let firstDayIndex = new Date(year, month, 1).getDay();
+    let offset = firstDayIndex === 0 ? 6 : firstDayIndex - 1; 
+
     const totalDays = new Date(year, month + 1, 0).getDate();
 
-    for (let i = 0; i < firstDayIndex; i++) {
+    // Fill empty cells before the 1st day of the month
+    for (let i = 0; i < offset; i++) {
         const emptyCell = document.createElement('div');
         emptyCell.className = 'day empty';
         grid.appendChild(emptyCell);
     }
 
+    // Render month days
     for (let day = 1; day <= totalDays; day++) {
         const dayElem = document.createElement('div');
         dayElem.className = 'day';
@@ -193,21 +207,18 @@ function saveLog(e) {
         if (!dayStatuses[date]) {
             dayStatuses[date] = 'taken';
         }
-        alert(translations[currentLang].alertSaved);
+        showToast(translations[currentLang].msgSaved);
     } else {
         // Mode: UPDATE EXISTING LOG
         const oldDate = pillLogs[editIndex].date;
         pillLogs[editIndex] = { date, time, name, dose };
         
-        // Clean up status of the old date if no entries left there
         cleanUpDayStatus(oldDate);
         
-        // Ensure new date gets active status indicator
         if (!dayStatuses[date]) {
             dayStatuses[date] = 'taken';
         }
-        
-        alert(translations[currentLang].alertUpdated);
+        showToast(translations[currentLang].msgUpdated);
     }
 
     localStorage.setItem('pill_logs', JSON.stringify(pillLogs));
@@ -226,7 +237,7 @@ function resetForm() {
     changeLanguage(currentLang);
 }
 
-// --- EDIT & DELETE ENTRIES FROM MODAL ---
+// --- EDIT & DELETE LOGIC ---
 function startEditLog(globalIndex) {
     const log = pillLogs[globalIndex];
     
@@ -238,7 +249,6 @@ function startEditLog(globalIndex) {
     
     document.getElementById('btnCancelEdit').style.display = 'block';
     
-    // Jump user focus to the input form section on mobile viewport
     document.getElementById('formSection').scrollIntoView({ behavior: 'smooth' });
     
     closeModal();
@@ -250,14 +260,14 @@ function deleteLog(globalIndex) {
     
     const targetDate = pillLogs[globalIndex].date;
     
-    // Remove element from global logs array
     pillLogs.splice(globalIndex, 1);
     localStorage.setItem('pill_logs', JSON.stringify(pillLogs));
     
     cleanUpDayStatus(targetDate);
     localStorage.setItem('day_statuses', JSON.stringify(dayStatuses));
     
-    // If modal is open, refresh its current items list dynamically or close if empty
+    showToast(translations[currentLang].msgDeleted);
+
     const remainingPills = pillLogs.filter(log => log.date === targetDate);
     if (remainingPills.length > 0) {
         openDayModal(targetDate);
@@ -286,12 +296,10 @@ function openDayModal(dateStr) {
     title.innerText = dateStr;
     listContainer.innerHTML = '';
 
-    // Filter pills for this specific day, keeping track of original array indices
     const dayPillsWithIndex = pillLogs
         .map((log, index) => ({ ...log, globalIndex: index }))
         .filter(log => log.date === dateStr);
 
-    // Sort entries strictly by execution clock time
     dayPillsWithIndex.sort((a, b) => a.time.localeCompare(b.time));
 
     if (dayPillsWithIndex.length === 0) {
@@ -332,6 +340,24 @@ function setDayStatus(status) {
     
     renderCalendar();
     closeModal();
+}
+
+// --- CUSTOM DARK THEME TOAST NOTIFICATION ---
+function showToast(message) {
+    let toast = document.getElementById('customToast');
+    if (!toast) {
+        toast = document.createElement('div');
+        toast.id = 'customToast';
+        toast.className = 'toast';
+        document.body.appendChild(toast);
+    }
+    
+    toast.innerText = message;
+    toast.classList.add('show');
+    
+    setTimeout(() => {
+        toast.classList.remove('show');
+    }, 2500);
 }
 
 window.onclick = function(event) {
